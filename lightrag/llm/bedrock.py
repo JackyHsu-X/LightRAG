@@ -887,6 +887,34 @@ async def bedrock_embed(
     region = aws_region
     endpoint_url = _normalize_bedrock_endpoint_url(endpoint_url)
 
+    # ARNs can end in a model ID, and cross-region IDs prefix the provider.
+    # ``base_model`` names the model behind an opaque ARN; ``model`` is
+    # still the ID Bedrock is called with.
+    model_id = (base_model or model).rsplit("/", 1)[-1]
+    model_parts = model_id.split(".", 2)
+    model_provider = model_parts[0]
+    supported_providers = ("amazon", "cohere")
+    if (
+        len(model_parts) == 3
+        and model_provider not in supported_providers
+        and model_parts[1] in supported_providers
+    ):
+        model_provider = model_parts[1]
+        model_id = f"{model_provider}.{model_parts[2]}"
+
+    if model_id.split(":", 1)[0] in (
+        "cohere.embed-english-v3",
+        "cohere.embed-multilingual-v3",
+    ):
+        max_chars = 2048
+        for index, text in enumerate(texts):
+            if len(text) > max_chars:
+                raise BedrockError(
+                    f"Cohere Embed v3 on Bedrock: texts[{index}] has {len(text)} "
+                    f"characters (limit: {max_chars}). Shorten the input or lower "
+                    "EMBEDDING_TOKEN_LIMIT for server-side chunking."
+                )
+
     session = aioboto3.Session()
     async with session.client(
         "bedrock-runtime",
@@ -901,20 +929,6 @@ async def bedrock_embed(
         ),
     ) as bedrock_async_client:
         try:
-            # ARNs can end in a model ID, and cross-region IDs prefix the provider.
-            # ``base_model`` names the model behind an opaque ARN; ``model`` is
-            # still the ID Bedrock is called with.
-            model_id = (base_model or model).rsplit("/", 1)[-1]
-            model_parts = model_id.split(".", 2)
-            model_provider = model_parts[0]
-            supported_providers = ("amazon", "cohere")
-            if (
-                len(model_parts) == 3
-                and model_provider not in supported_providers
-                and model_parts[1] in supported_providers
-            ):
-                model_provider = model_parts[1]
-
             if model_provider == "amazon":
                 # Titan takes one text per request, and botocore's retries are
                 # off, so each request is retried on its own with this

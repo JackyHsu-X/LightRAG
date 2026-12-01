@@ -274,21 +274,45 @@ async def test_bedrock_embed_default_endpoint_sentinel_uses_sdk_default(monkeypa
 
 @pytest.mark.offline
 @pytest.mark.asyncio
-async def test_bedrock_embed_rejects_opaque_model_arn_before_any_request():
+@pytest.mark.parametrize(
+    ("model", "base_model", "texts", "expected_error"),
+    [
+        pytest.param(
+            "arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/ab12cd34",
+            None,
+            ["hello"],
+            "application-inference-profile/ab12cd34.*BEDROCK_EMBEDDING_BASE_MODEL",
+            id="opaque-arn-without-base-model",
+        ),
+        pytest.param(
+            "cohere.embed-multilingual-v3",
+            None,
+            ["short text", "a" * 2049],
+            r"texts\[1\].*2049 characters.*2048.*EMBEDDING_TOKEN_LIMIT",
+            id="cohere-v3-direct",
+        ),
+        pytest.param(
+            "arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/ab12cd34",
+            "us.cohere.embed-english-v3:0:512",
+            ["a" * 2049],
+            r"texts\[0\].*2049 characters.*2048.*EMBEDDING_TOKEN_LIMIT",
+            id="cohere-v3-profile-base-model",
+        ),
+    ],
+)
+async def test_bedrock_embed_rejects_invalid_inputs_before_any_request(
+    model: str, base_model: str | None, texts: list[str], expected_error: str
+):
     captured_calls: list[dict] = []
-    model = (
-        "arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/ab12cd34"
-    )
 
     with patch(
         "lightrag.llm.bedrock.aioboto3.Session",
         return_value=_FakeEmbeddingSession(captured_calls, []),
     ):
-        with pytest.raises(
-            BedrockError,
-            match="application-inference-profile/ab12cd34.*BEDROCK_EMBEDDING_BASE_MODEL",
-        ):
-            await bedrock_embed.func(["hello"], model, aws_region="us-east-1")
+        with pytest.raises(BedrockError, match=expected_error):
+            await bedrock_embed.func(
+                texts, model, aws_region="us-east-1", base_model=base_model
+            )
 
     assert captured_calls == []
 

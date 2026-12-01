@@ -818,6 +818,8 @@ AWS_REGION=us-west-2
 # 或在启动服务器前设置 AWS_BEARER_TOKEN_BEDROCK。
 ```
 
+Bedrock 上的 [Cohere Embed v3](https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-embed-v3.html) 将每条输入限制为 2,048 个字符和 512 个模型 token。LightRAG 在发送嵌入请求前检查字符上限。如果文档分块超限，请调低 `EMBEDDING_TOKEN_LIMIT` 以生成更小的分块，然后重试入库。如果查询超限，请缩短查询文本。
+
 非对称嵌入需要显式开启。仅当所选嵌入后端支持 provider task 参数或任务前缀时，才设置 `EMBEDDING_ASYMMETRIC=true`。修改这些设置前请先阅读 [Asymmetric Embedding Configuration](./AsymmetricEmbedding.md)，因为任何变更后都必须清空已有数据并重新索引文件。
 
 LLM和Embedding配置例子请查看项目根目录的 env.example 文件。OpenAI和Ollama兼容LLM接口的支持的完整配置选型可以通过一下命令查看：

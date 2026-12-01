@@ -137,6 +137,10 @@ async def test_server_embedding_dimension(
     shaped_by = base_model or model
 
     texts = ["a document", "another document"]
+    if model == "cohere.embed-english-v3":
+        texts[0] = "é" * 2048  # The limit is in characters, not UTF-8 bytes.
+    elif model == "cohere.embed-v4:0":
+        texts[0] = "a" * 2049
     with EmbeddingUsageMonitor(limit=100).collecting() as reported:
         result = await embedding(texts)
 
